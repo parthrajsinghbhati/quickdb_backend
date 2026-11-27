@@ -1,11 +1,40 @@
 import type { PrismaClient } from '@prisma/client';
-import type { RecordWriteRepository, TableRecordWriter } from './RecordService';
+import { errorCode } from '../utils/errors';
+import { pageWindow, type Page } from '../utils/pagination';
+import type { RecordRepository, TableRecordWriter } from './RecordService';
+import { ownedTables } from './ownership';
 
-export class PrismaRecordRepository implements RecordWriteRepository {
-  private readonly prisma: PrismaClient;
+function recordsInOwnedTable(userId: number, tableId: number) {
+  return { tableId, table: ownedTables(userId) };
+}
 
-  constructor(prisma: PrismaClient) {
-    this.prisma = prisma;
+export class PrismaRecordRepository implements RecordRepository {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  async hasTable(userId: number, tableId: number) {
+    return Boolean(await this.prisma.table.findFirst({
+      where: { id: tableId, ...ownedTables(userId) },
+      select: { id: true },
+    }));
+  }
+
+  list(userId: number, tableId: number, page: Page) {
+    const where = recordsInOwnedTable(userId, tableId);
+    return Promise.all([
+      this.prisma.record.findMany({ where, ...pageWindow(page), orderBy: { createdAt: 'desc' } }),
+      this.prisma.record.count({ where }),
+    ]);
+  }
+
+  find(userId: number, tableId: number, recordId: number) {
+    return this.prisma.record.findFirst({ where: { id: recordId, ...recordsInOwnedTable(userId, tableId) } });
+  }
+
+  async remove(userId: number, tableId: number, recordId: number) {
+    const { count } = await this.prisma.record.deleteMany({
+      where: { id: recordId, ...recordsInOwnedTable(userId, tableId) },
+    });
+    return count === 1;
   }
 
   withOwnedTable<T>(
@@ -28,10 +57,13 @@ export class PrismaRecordRepository implements RecordWriteRepository {
           select: { id: true },
         })),
         update: (id, data) => tx.record.update({
-          where: { id, tableId, table: { database: { userId } } },
+          where: { id, ...recordsInOwnedTable(userId, tableId) },
           data: { data },
         }),
       });
+    }).catch(error => {
+      if (errorCode(error) === 'P2025') return null;
+      throw error;
     });
   }
 }

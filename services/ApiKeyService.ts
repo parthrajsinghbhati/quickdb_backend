@@ -1,6 +1,7 @@
 import { errorCode } from '../utils/errors';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
+import { ownedTables } from './ownership';
 
 const keyFormat = /^sk_[a-f0-9]{48}$/;
 const tablePageSize = 30;
@@ -14,7 +15,7 @@ function keyMetadata(userId: number) {
     lastUsedAt: true,
     createdAt: true,
     grants: {
-      where: { table: { database: { userId } } },
+      where: { table: ownedTables(userId) },
       orderBy: { tableId: 'asc' },
       select: { tableId: true, canWrite: true, table: { select: tableFields } },
     },
@@ -47,7 +48,7 @@ class ApiKeyService {
           grants: {
             create: {
               canWrite,
-              table: { connect: { id: tableId, database: { userId } } },
+              table: { connect: { id: tableId, ...ownedTables(userId) } },
             },
           },
         },
@@ -69,7 +70,7 @@ class ApiKeyService {
   }
 
   async listTables(userId: number, after: number | null = null) {
-    const where: Prisma.TableWhereInput = { database: { userId } };
+    const where: Prisma.TableWhereInput = ownedTables(userId);
     if (after !== null) where.id = { gt: after };
 
     const rows = await this.tables.findMany({

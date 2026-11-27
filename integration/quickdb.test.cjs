@@ -117,6 +117,14 @@ test('record access follows account ownership and API key permissions', async ()
   await request(recordsPath, 404, { token: otherUser });
   await request(recordsPath, 404, { token: otherUser, method: 'POST', body });
   const record = await request(recordsPath, 201, { token: owner, method: 'POST', body });
+  const recordPath = `${recordsPath}/${record.id}`;
+  assert.deepEqual(await request(recordPath, 200, { token: owner }), record);
+  assert.equal((await request(recordPath, 404, { token: otherUser })).message, 'Table not found or access denied');
+  await request(recordPath, 404, { token: otherUser, method: 'DELETE' });
+  const wrongTablePath = `/data/${anotherTable.id}/records/${record.id}`;
+  assert.equal((await request(wrongTablePath, 404, { token: owner })).message, 'Record not found');
+  await request(wrongTablePath, 404, { token: owner, method: 'DELETE' });
+  await request(`${recordsPath}/${record.id}invalid`, 400, { token: owner });
 
   const readKey = await request('/keys', 201, {
     token: owner,
@@ -126,6 +134,7 @@ test('record access follows account ownership and API key permissions', async ()
   const result = await request(recordsPath, 200, { key: readKey.key });
   assert.deepEqual(result.records.map(row => row.id), [record.id]);
   await request(recordsPath, 403, { key: readKey.key, method: 'POST', body });
+  await request(recordPath, 403, { key: readKey.key, method: 'DELETE' });
   await request(`/data/${anotherTable.id}/records`, 403, { key: readKey.key });
 
   const writeKey = await request('/keys', 201, {
@@ -133,7 +142,7 @@ test('record access follows account ownership and API key permissions', async ()
     method: 'POST',
     body: { name: 'Write key', tableId: allowedTable.id, access: 'read-write' },
   });
-  const updated = await request(`${recordsPath}/${record.id}`, 200, {
+  const updated = await request(recordPath, 200, {
     key: writeKey.key,
     method: 'PUT',
     body: { label: 'Updated record' },
@@ -141,6 +150,12 @@ test('record access follows account ownership and API key permissions', async ()
   assert.equal(updated.data.label, 'Updated record');
   await request(`/keys/${readKey.id}`, 200, { token: owner, method: 'DELETE' });
   await request(recordsPath, 401, { key: readKey.key });
+  await request(recordPath, 200, { key: writeKey.key, method: 'DELETE' });
+  await request(recordPath, 404, { key: writeKey.key, method: 'DELETE' });
+  await request(recordPath, 404, { token: owner });
+  const remaining = await request(recordsPath, 200, { token: owner });
+  assert.deepEqual(remaining.records, []);
+  assert.deepEqual(remaining.pagination, { page: 1, limit: 10, total: 0, totalPages: 0 });
 });
 
 test('dashboard totals count every owned database and table across pages', async () => {
@@ -159,4 +174,65 @@ test('dashboard totals count every owned database and table across pages', async
   assert.deepEqual(await request('/databases/stats', 200, { token: owner }), { databases: 5, tables: 5 });
   assert.deepEqual(await request('/databases/stats', 200, { token: otherUser }), { databases: 1, tables: 1 });
   await request('/databases/stats', 401);
+});
+
+test('database and table operations respect ownership and preserve cascade deletes', async () => {
+  const owner = await register();
+  const otherUser = await register();
+  const database = await createDatabase(owner, 'Catalog database');
+  const table = await createTable(owner, database.id, 'Alpha catalog table');
+  await createTable(owner, database.id, 'Beta catalog table');
+  const record = { label: 'Cascade fixture' };
+  const recordsPath = `/data/${table.id}/records`;
+  await request(recordsPath, 201, { token: owner, method: 'POST', body: record });
+
+  const databasePath = `/databases/${database.id}`;
+  const tablePath = `/tables/${table.id}`;
+  const tablesPath = `/tables?databaseId=${database.id}`;
+  await request(databasePath, 404, { token: otherUser });
+  await request(databasePath, 404, { token: otherUser, method: 'DELETE' });
+  await request(tablesPath, 404, { token: otherUser });
+  await request(tablePath, 404, { token: otherUser });
+  await request(tablePath, 404, { token: otherUser, method: 'DELETE' });
+  await request('/tables', 404, {
+    token: otherUser,
+    method: 'POST',
+    body: { databaseId: database.id, name: 'Third table', columns: {} },
+  });
+
+  assert.deepEqual(await request(databasePath, 200, { token: owner }), database);
+  assert.equal((await request(tablePath, 200, { token: owner })).database.id, database.id);
+  const page = await request(`${tablesPath}&search=CATALOG&sortBy=name&order=asc&limit=1`, 200, { token: owner });
+  assert.deepEqual(page.tables.map(row => row.id), [table.id]);
+  assert.deepEqual(page.pagination, { page: 1, limit: 1, total: 2, totalPages: 2 });
+  await request(tablePath, 200, { token: owner, method: 'DELETE' });
+  await request(recordsPath, 404, { token: owner });
+  await request(databasePath, 200, { token: owner, method: 'DELETE' });
+  await request(tablesPath, 404, { token: owner });
+  assert.deepEqual(await request('/databases/stats', 200, { token: owner }), { databases: 0, tables: 0 });
+});
+
+test('account authentication keeps sessions independent and returns public user fields', async () => {
+  const credentials = { name: 'Session fixture', email: `${randomUUID()}@example.test`, password: 'fixture-password' };
+  const registration = await request('/auth/register', 201, { method: 'POST', body: credentials });
+  assert.deepEqual(registration.user, {
+    id: registration.user.id,
+    name: credentials.name,
+    email: credentials.email,
+  });
+  const login = await request('/auth/login', 200, { method: 'POST', body: credentials });
+  assert.deepEqual(login.user, registration.user);
+  assert.notEqual(login.token, registration.token);
+  const wrongPassword = await request('/auth/login', 401, {
+    method: 'POST',
+    body: { ...credentials, password: 'wrong-password' },
+  });
+  const unknownAccount = await request('/auth/login', 401, {
+    method: 'POST',
+    body: { ...credentials, email: `${randomUUID()}@example.test` },
+  });
+  assert.deepEqual(wrongPassword, unknownAccount);
+  await request('/auth/logout', 200, { token: login.token, method: 'POST' });
+  await request('/databases', 401, { token: login.token });
+  await request('/databases', 200, { token: registration.token });
 });

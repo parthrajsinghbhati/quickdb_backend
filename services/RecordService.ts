@@ -1,6 +1,7 @@
 import type { Prisma, Record as SavedRecord } from '@prisma/client';
 import { TableSchema, ValidationError } from './TableSchema';
 import { parseId } from '../utils/ids';
+import { pagination, type Page } from '../utils/pagination';
 
 export interface TableRecordWriter {
   find(id: number): Promise<SavedRecord | null>;
@@ -9,7 +10,11 @@ export interface TableRecordWriter {
   update(id: number, data: Prisma.InputJsonObject): Promise<SavedRecord>;
 }
 
-export interface RecordWriteRepository {
+export interface RecordRepository {
+  hasTable(userId: number, tableId: number): Promise<boolean>;
+  list(userId: number, tableId: number, page: Page): Promise<[SavedRecord[], number]>;
+  find(userId: number, tableId: number, recordId: number): Promise<SavedRecord | null>;
+  remove(userId: number, tableId: number, recordId: number): Promise<boolean>;
   withOwnedTable<T>(
     userId: number,
     tableId: number,
@@ -21,19 +26,52 @@ class UniqueColumnError extends Error {
   readonly status = 409;
 }
 
-export class RecordService {
-  private readonly records: RecordWriteRepository;
+class RecordNotFoundError extends Error {
+  readonly status = 404;
+}
 
-  constructor(records: RecordWriteRepository) {
-    this.records = records;
+function parseRecordPathId(value: string) {
+  const id = parseId(value);
+  if (id === null) throw new ValidationError('Invalid table or record ID');
+  return id;
+}
+
+export class RecordService {
+  constructor(private readonly records: RecordRepository) {}
+
+  private async requireTable(userId: number, tableId: number) {
+    if (!(await this.records.hasTable(userId, tableId))) {
+      throw new RecordNotFoundError('Table not found or access denied');
+    }
+  }
+
+  async list(userId: number, rawTableId: string, page: Page) {
+    const tableId = parseRecordPathId(rawTableId);
+    await this.requireTable(userId, tableId);
+    const [records, total] = await this.records.list(userId, tableId, page);
+    return { records, pagination: pagination(page, total) };
+  }
+
+  async find(userId: number, rawTableId: string, rawRecordId: string) {
+    const tableId = parseRecordPathId(rawTableId);
+    const record = await this.records.find(userId, tableId, parseRecordPathId(rawRecordId));
+    if (record) return record;
+    await this.requireTable(userId, tableId);
+    throw new RecordNotFoundError('Record not found');
+  }
+
+  async remove(userId: number, rawTableId: string, rawRecordId: string) {
+    const tableId = parseRecordPathId(rawTableId);
+    if (await this.records.remove(userId, tableId, parseRecordPathId(rawRecordId))) return;
+    await this.requireTable(userId, tableId);
+    throw new RecordNotFoundError('Record not found');
   }
 
   async save(userId: number, rawTableId: string, input: unknown, rawRecordId?: string) {
-    const tableId = parseId(rawTableId);
-    const recordId = rawRecordId === undefined ? undefined : parseId(rawRecordId);
-    if (tableId === null || recordId === null) throw new ValidationError('Invalid table or record ID');
+    const tableId = parseRecordPathId(rawTableId);
+    const recordId = rawRecordId === undefined ? undefined : parseRecordPathId(rawRecordId);
 
-    return this.records.withOwnedTable(userId, tableId, async (columns, records) => {
+    const record = await this.records.withOwnedTable(userId, tableId, async (columns, records) => {
       const schema = new TableSchema(columns);
       const existing = recordId === undefined ? null : await records.find(recordId);
       if (recordId !== undefined && !existing) return null;
@@ -48,5 +86,7 @@ export class RecordService {
       }
       return records.update(record.id, data);
     });
+    if (!record) throw new RecordNotFoundError('Table or record not found');
+    return record;
   }
 }
