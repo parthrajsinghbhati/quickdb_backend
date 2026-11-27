@@ -1,31 +1,35 @@
-const prisma = require('../config/database.js');
+import { errorCode } from '../utils/errors';
+import type { Request, Response } from 'express';
+import prisma from '../config/database';
 
-const { RecordService } = require('../services/RecordService.ts');
-const { PrismaRecordRepository } = require('../services/PrismaRecordRepository.ts');
+import { RecordService } from '../services/RecordService';
+import { PrismaRecordRepository } from '../services/PrismaRecordRepository';
 const recordService = new RecordService(new PrismaRecordRepository(prisma));
 
-function saveRecord(status, updating) {
-  return async (req, res) => {
+function saveRecord(status: number, updating: boolean) {
+  return async (req: Request, res: Response) => {
     try {
-      const record = await recordService.save(req.user.userId, req.params.tableId, req.body, updating ? req.params.id : undefined);
+      const record = await recordService.save(req.user!.userId, req.params.tableId, req.body, updating ? req.params.id : undefined);
       if (!record) return res.status(404).json({ message: 'Table or record not found' });
       return res.status(status).json(record);
     } catch (error) {
-      if (error.status) return res.status(error.status).json({ message: error.message });
-      console.error('Save record error:', error.code ?? error.name);
+      if (error instanceof Error && "status" in error && typeof error.status === "number") {
+        return res.status(error.status).json({ message: error.message });
+      }
+      console.error('Save record error:', errorCode(error));
       return res.status(500).json({ message: 'Internal server error' });
     }
   };
 }
 
-exports.createRecord = saveRecord(201, false);
+export const createRecord = saveRecord(201, false);
 
-exports.getRecords = async (req, res) => {
+export const getRecords = async (req: Request, res: Response) => {
   try {
     const { tableId } = req.params;
-    const userId = req.user.userId;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const userId = req.user!.userId;
+    const page = parseInt(String(req.query.page)) || 1;
+    const limit = parseInt(String(req.query.limit)) || 10;
     const skip = (page - 1) * limit;
 
     // Verify table belongs to user's database
@@ -67,10 +71,10 @@ exports.getRecords = async (req, res) => {
   }
 };
 
-exports.getRecordById = async (req, res) => {
+export const getRecordById = async (req: Request, res: Response) => {
   try {
     const { tableId, id } = req.params;
-    const userId = req.user.userId;
+    const userId = req.user!.userId;
 
     // Verify table belongs to user's database
     const table = await prisma.table.findFirst({
@@ -104,12 +108,12 @@ exports.getRecordById = async (req, res) => {
   }
 };
 
-exports.updateRecord = saveRecord(200, true);
+export const updateRecord = saveRecord(200, true);
 
-exports.deleteRecord = async (req, res) => {
+export const deleteRecord = async (req: Request, res: Response) => {
   try {
     const { tableId, id } = req.params;
-    const userId = req.user.userId;
+    const userId = req.user!.userId;
 
     // Verify table belongs to user's database
     const table = await prisma.table.findFirst({

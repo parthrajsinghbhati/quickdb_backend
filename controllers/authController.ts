@@ -1,17 +1,20 @@
-const bcrypt = require('bcryptjs');
-const { randomUUID } = require('node:crypto');
-const { validationResult } = require('express-validator');
-const prisma = require('../config/database.js');
-const sessions = require('../services/sessions.js');
+import { errorCode } from '../utils/errors';
+import type { Request, Response } from 'express';
+import bcrypt = require('bcryptjs');
+import type { User } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { validationResult } from 'express-validator';
+import prisma from '../config/database';
+import sessions from '../services/sessions';
 
 const dummyHash = bcrypt.hashSync(randomUUID(), 10);
-const publicUser = ({ id, name, email }) => ({ id, name, email });
+const publicUser = ({ id, name, email }: Pick<User, "id" | "name" | "email">) => ({ id, name, email });
 
-function invalidCredentials(res) {
+function invalidCredentials(res: Response) {
   return res.status(401).json({ message: 'Invalid email or password' });
 }
 
-exports.register = async (req, res) => {
+export const register = async (req: Request, res: Response) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array().map(({ msg }) => ({ msg })) });
@@ -26,13 +29,13 @@ exports.register = async (req, res) => {
     });
     return res.status(201).json({ message: 'User registered successfully', ...result });
   } catch (error) {
-    if (error.code === 'P2002') return res.status(400).json({ message: 'User already exists' });
-    console.error('Registration error:', error.code ?? error.name);
+    if (errorCode(error) === 'P2002') return res.status(400).json({ message: 'User already exists' });
+    console.error('Registration error:', errorCode(error));
     return res.status(500).json({ message: 'Internal server error' });
   }
 };
 
-exports.login = async (req, res) => {
+export const login = async (req: Request, res: Response) => {
   if (!validationResult(req).isEmpty()) return invalidCredentials(res);
 
   try {
@@ -47,17 +50,18 @@ exports.login = async (req, res) => {
       user: publicUser(user),
     });
   } catch (error) {
-    console.error('Login error:', error.code ?? error.name);
+    console.error('Login error:', errorCode(error));
     return res.status(500).json({ message: 'Internal server error' });
   }
 };
 
-exports.logout = async (req, res) => {
+export const logout = async (req: Request, res: Response) => {
   try {
+    if (!req.user?.sessionId) return res.status(401).json({ message: 'Bearer session required' });
     await sessions.revoke(req.user.sessionId, req.user.userId);
     return res.json({ message: 'Logged out' });
   } catch (error) {
-    console.error('Logout error:', error.code ?? error.name);
+    console.error('Logout error:', errorCode(error));
     return res.status(503).json({ message: 'Could not revoke the session' });
   }
 };

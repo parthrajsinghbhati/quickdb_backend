@@ -1,6 +1,6 @@
-const express = require('express');
-const dataController = require('../controllers/dataController');
-const { authenticateRecordRequest } = require('../middleware/authMiddleware');
+import express = require('express');
+import * as dataController from '../controllers/dataController';
+import { authenticateRecordRequest } from '../middleware/authMiddleware';
 
 const router = express.Router();
 
@@ -13,4 +13,4 @@ router.get('/:tableId/records/:id', dataController.getRecordById);
 router.put('/:tableId/records/:id', dataController.updateRecord);
 router.delete('/:tableId/records/:id', dataController.deleteRecord);
 
-module.exports = router;
+export default router;

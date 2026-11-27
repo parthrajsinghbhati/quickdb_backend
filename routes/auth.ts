@@ -1,9 +1,9 @@
-const express = require('express');
-const { body } = require('express-validator');
-const authController = require('../controllers/authController');
+import express = require('express');
+import { body } from 'express-validator';
+import * as authController from '../controllers/authController';
 
-const limit = require('../middleware/authRateLimit');
-const { requireSession } = require('../middleware/authMiddleware');
+import limit from '../middleware/authRateLimit';
+import { requireSession } from '../middleware/authMiddleware';
 const router = express.Router();
 router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
@@ -30,4 +30,4 @@ router.post('/login',
 
 router.post('/logout', requireSession, authController.logout);
 
-module.exports = router;
+export default router;

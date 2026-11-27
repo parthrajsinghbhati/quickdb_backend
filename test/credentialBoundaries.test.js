@@ -3,10 +3,10 @@ const { test } = require('node:test');
 
 process.env.DATABASE_URL = 'postgresql://test:test@127.0.0.1:1/test';
 
-const { requireSession, authenticateRecordRequest } = require('../middleware/authMiddleware.js');
-const sessions = require('../services/sessions.js');
-const apiKeys = require('../services/apiKeys.js');
-const { generateToken } = require('../utils/jwt.js');
+const { requireSession, authenticateRecordRequest } = require('../middleware/authMiddleware.ts');
+const sessions = require('../services/sessions.ts').default;
+const apiKeys = require('../services/apiKeys.ts').default;
+const { generateToken } = require('../utils/jwt.ts');
 
 function request(headers, method = 'GET', tableId = '20') {
   return { header(name) { return headers[name]; }, method, params: { tableId } };

@@ -1,6 +1,6 @@
 import type { Prisma, Record as SavedRecord } from '@prisma/client';
 import { TableSchema, ValidationError } from './TableSchema';
-import { parseId } from '../utils/ids.js';
+import { parseId } from '../utils/ids';
 
 export interface TableRecordWriter {
   find(id: number): Promise<SavedRecord | null>;

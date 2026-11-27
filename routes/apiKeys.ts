@@ -1,6 +1,6 @@
-const express = require('express');
-const apiKeyController = require('../controllers/apiKeyController');
-const { requireSession } = require('../middleware/authMiddleware');
+import express = require('express');
+import * as apiKeyController from '../controllers/apiKeyController';
+import { requireSession } from '../middleware/authMiddleware';
 
 const router = express.Router();
 
@@ -14,4 +14,4 @@ router.get('/', apiKeyController.getApiKeys);
 router.get('/tables', apiKeyController.getGrantTables);
 router.delete('/:id', apiKeyController.revokeApiKey);
 
-module.exports = router;
+export default router;

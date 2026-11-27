@@ -1,7 +1,7 @@
-const express = require('express');
-const { body } = require('express-validator');
-const tableController = require('../controllers/tableController');
-const { requireSession } = require('../middleware/authMiddleware');
+import express = require('express');
+import { body } from 'express-validator';
+import * as tableController from '../controllers/tableController';
+import { requireSession } from '../middleware/authMiddleware';
 
 const router = express.Router();
 
@@ -20,4 +20,4 @@ router.get('/', tableController.getTables);
 router.get('/:id', tableController.getTableById);
 router.delete('/:id', tableController.deleteTable);
 
-module.exports = router;
+export default router;

@@ -1,10 +1,12 @@
-const { createHash, randomBytes } = require('node:crypto');
+import { errorCode } from '../utils/errors';
+import type { Prisma, PrismaClient } from '@prisma/client';
+import { createHash, randomBytes } from 'node:crypto';
 
 const keyFormat = /^sk_[a-f0-9]{48}$/;
 const tablePageSize = 30;
 const tableFields = { id: true, name: true, database: { select: { name: true } } };
 
-function keyMetadata(userId) {
+function keyMetadata(userId: number) {
   return {
     id: true,
     name: true,
@@ -16,20 +18,23 @@ function keyMetadata(userId) {
       orderBy: { tableId: 'asc' },
       select: { tableId: true, canWrite: true, table: { select: tableFields } },
     },
-  };
+  } satisfies Prisma.ApiKeySelect;
 }
 
-function digest(key) {
+function digest(key: string) {
   return createHash('sha256').update(key).digest('hex');
 }
 
 class ApiKeyService {
-  constructor(keys, tables) {
+  private readonly keys: PrismaClient["apiKey"];
+  private readonly tables: PrismaClient["table"];
+
+  constructor(keys: PrismaClient["apiKey"], tables: PrismaClient["table"]) {
     this.keys = keys;
     this.tables = tables;
   }
 
-  async create(userId, { name, tableId, canWrite }) {
+  async create(userId: number, { name, tableId, canWrite }: { name: string; tableId: number; canWrite: boolean }) {
     const key = `sk_${randomBytes(24).toString('hex')}`;
 
     try {
@@ -50,12 +55,12 @@ class ApiKeyService {
       });
       return { ...apiKey, key };
     } catch (error) {
-      if (error.code === 'P2025') return null;
+      if (errorCode(error) === 'P2025') return null;
       throw error;
     }
   }
 
-  list(userId) {
+  list(userId: number) {
     return this.keys.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
@@ -63,8 +68,8 @@ class ApiKeyService {
     });
   }
 
-  async listTables(userId, after = null) {
-    const where = { database: { userId } };
+  async listTables(userId: number, after: number | null = null) {
+    const where: Prisma.TableWhereInput = { database: { userId } };
     if (after !== null) where.id = { gt: after };
 
     const rows = await this.tables.findMany({
@@ -74,16 +79,16 @@ class ApiKeyService {
       select: tableFields,
     });
     const tables = rows.slice(0, tablePageSize);
-    const nextAfter = rows.length > tablePageSize ? tables.at(-1).id : null;
+    const nextAfter = rows.length > tablePageSize ? tables[tablePageSize - 1].id : null;
     return { tables, nextAfter };
   }
 
-  async revoke(userId, id) {
+  async revoke(userId: number, id: number) {
     const { count } = await this.keys.deleteMany({ where: { id, userId } });
     return count === 1;
   }
 
-  async authenticate(key, { tableId, needsWrite }) {
+  async authenticate(key: unknown, { tableId, needsWrite }: { tableId: number; needsWrite: boolean }) {
     if (typeof key !== 'string' || !keyFormat.test(key)) return null;
 
     const apiKey = await this.keys.findUnique({
@@ -108,4 +113,4 @@ class ApiKeyService {
   }
 }
 
-module.exports = ApiKeyService;
+export default ApiKeyService;

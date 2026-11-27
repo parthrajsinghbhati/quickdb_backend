@@ -3,8 +3,13 @@
     "target": "ES2022",
     "module": "Node16",
     "strict": true,
-    "noEmit": true,
-    "allowJs": true
+    "noEmit": true
   },
-  "include": ["services/*.ts"]
+  "include": [
+    "**/*.ts"
+  ],
+  "exclude": [
+    "generated",
+    "node_modules"
+  ]
 }

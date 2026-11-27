@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { test } = require('node:test');
-const ApiKeyService = require('../services/ApiKeyService.js');
+const ApiKeyService = require('../services/ApiKeyService.ts').default;
 
 function keyStore() {
   const rows = [];

@@ -1,9 +1,11 @@
-const sessions = require('../services/sessions.js');
-const apiKeys = require('../services/apiKeys.js');
-const { verifyToken } = require('../utils/jwt.js');
-const { parseId } = require('../utils/ids.js');
+import { errorCode } from '../utils/errors';
+import type { Request, Response, NextFunction } from 'express';
+import sessions from '../services/sessions';
+import apiKeys from '../services/apiKeys';
+import { verifyToken } from '../utils/jwt';
+import { parseId } from '../utils/ids';
 
-async function requireSession(req, res, next) {
+async function requireSession(req: Request, res: Response, next: NextFunction) {
   const token = req.header('Authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1];
   if (!token) {
     return res.status(401).json({ message: 'Bearer session required' });
@@ -16,7 +18,7 @@ async function requireSession(req, res, next) {
   } catch {
     return res.status(401).json({ message: 'Token is not valid' });
   }
-  if (!Number.isInteger(userId) || userId <= 0 || userId > 2147483647) {
+  if (typeof userId !== 'number' || !Number.isInteger(userId) || userId <= 0 || userId > 2147483647) {
     return res.status(401).json({ message: 'Token is not valid' });
   }
 
@@ -26,14 +28,14 @@ async function requireSession(req, res, next) {
   try {
     if (!(await sessions.find(jti, userId))) return res.status(401).json({ message: 'Session expired or revoked' });
   } catch (error) {
-    console.error('Session lookup failed:', error.code ?? error.name);
+    console.error('Session lookup failed:', errorCode(error));
     return res.status(503).json({ message: 'Authentication is temporarily unavailable' });
   }
   req.user = { userId, sessionId: jti };
   return next();
 }
 
-async function authenticateRecordRequest(req, res, next) {
+async function authenticateRecordRequest(req: Request, res: Response, next: NextFunction) {
   const key = req.header('x-api-key');
   if (key === undefined) return requireSession(req, res, next);
 
@@ -45,7 +47,7 @@ async function authenticateRecordRequest(req, res, next) {
   try {
     apiKey = await apiKeys.authenticate(key, { tableId, needsWrite });
   } catch (error) {
-    console.error('API key authentication error:', error.code ?? error.name);
+    console.error('API key authentication error:', errorCode(error));
     return res.status(500).json({ message: 'Internal server error' });
   }
 
@@ -56,4 +58,4 @@ async function authenticateRecordRequest(req, res, next) {
   return next();
 }
 
-module.exports = { requireSession, authenticateRecordRequest };
+export { requireSession, authenticateRecordRequest };

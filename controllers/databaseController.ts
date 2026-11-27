@@ -1,8 +1,9 @@
-const prisma = require('../config/database.js');
-const { parseId } = require('../utils/ids.js');
-const { validationResult } = require('express-validator');
+import type { Request, Response } from 'express';
+import prisma from '../config/database';
+import { parseId } from '../utils/ids';
+import { validationResult } from 'express-validator';
 
-exports.createDatabase = async (req, res) => {
+export const createDatabase = async (req: Request, res: Response) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array() });
@@ -11,7 +12,7 @@ exports.createDatabase = async (req, res) => {
   const { name, description } = req.body;
 
   try {
-    const userId = req.user.userId;
+    const userId = req.user!.userId;
 
     const database = await prisma.database.create({
       data: {
@@ -28,31 +29,27 @@ exports.createDatabase = async (req, res) => {
   }
 };
 
-exports.getDatabases = async (req, res) => {
+export const getDatabases = async (req: Request, res: Response) => {
   try {
-    const userId = req.user.userId;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 9;
-    const search = req.query.search || '';
+    const userId = req.user!.userId;
+    const page = parseInt(String(req.query.page)) || 1;
+    const limit = parseInt(String(req.query.limit)) || 9;
+    const search = typeof req.query.search === 'string' ? req.query.search : '';
     const sortBy = req.query.sortBy || 'createdAt';
-    const order = req.query.order || 'desc';
+    const order = req.query.order ?? 'desc';
+    if (order !== 'asc' && order !== 'desc') return res.status(400).json({ message: 'Invalid sort order' });
     const skip = (page - 1) * limit;
 
     const where = {
       userId,
       name: {
         contains: search,
-        mode: 'insensitive'
+        mode: 'insensitive' as const
       }
     };
     
-    let orderBy = {};
-    if (sortBy === 'name') {
-      orderBy = { name: order };
-    } else {
-      orderBy = { createdAt: order };
-    }
-    
+    const orderBy: { name?: 'asc' | 'desc'; createdAt?: 'asc' | 'desc' } = sortBy === 'name' ? { name: order } : { createdAt: order };
+
     const [databases, total] = await Promise.all([
       prisma.database.findMany({
         where,
@@ -83,10 +80,10 @@ exports.getDatabases = async (req, res) => {
   }
 };
 
-exports.getDatabaseById = async (req, res) => {
+export const getDatabaseById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const userId = req.user.userId;
+    const userId = req.user!.userId;
 
     const database = await prisma.database.findFirst({
       where: {
@@ -106,13 +103,13 @@ exports.getDatabaseById = async (req, res) => {
   }
 };
 
-exports.deleteDatabase = async (req, res) => {
+export const deleteDatabase = async (req: Request, res: Response) => {
   const id = parseId(req.params.id);
   if (id === null) return res.status(400).json({ message: 'Invalid database ID' });
 
   try {
     const { count } = await prisma.database.deleteMany({
-      where: { id, userId: req.user.userId },
+      where: { id, userId: req.user!.userId },
     });
     if (count === 0) {
       return res.status(404).json({ message: 'Database not found' });

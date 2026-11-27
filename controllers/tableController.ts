@@ -1,9 +1,10 @@
-const { validationResult } = require('express-validator');
-const { TableSchema, ValidationError } = require('../services/TableSchema.ts');
-const prisma = require('../config/database.js');
-const { parseId } = require('../utils/ids.js');
+import type { Request, Response } from 'express';
+import { validationResult } from 'express-validator';
+import { TableSchema, ValidationError } from '../services/TableSchema';
+import prisma from '../config/database';
+import { parseId } from '../utils/ids';
 
-exports.createTable = async (req, res) => {
+export const createTable = async (req: Request, res: Response) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ message: 'Invalid table definition' });
@@ -11,7 +12,7 @@ exports.createTable = async (req, res) => {
     const databaseId = parseId(req.body.databaseId);
     if (databaseId === null) return res.status(400).json({ message: 'Invalid database ID' });
     new TableSchema(columns);
-    const userId = req.user.userId;
+    const userId = req.user!.userId;
 
     // Verify database belongs to user
     const database = await prisma.database.findFirst({
@@ -41,15 +42,16 @@ exports.createTable = async (req, res) => {
   }
 };
 
-exports.getTables = async (req, res) => {
+export const getTables = async (req: Request, res: Response) => {
   try {
-    const { databaseId } = req.query;
-    const userId = req.user.userId;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 9;
-    const search = req.query.search || '';
+    const databaseId = parseId(req.query.databaseId);
+    const userId = req.user!.userId;
+    const page = parseInt(String(req.query.page)) || 1;
+    const limit = parseInt(String(req.query.limit)) || 9;
+    const search = typeof req.query.search === 'string' ? req.query.search : '';
     const sortBy = req.query.sortBy || 'createdAt';
-    const order = req.query.order || 'desc';
+    const order = req.query.order ?? 'desc';
+    if (order !== 'asc' && order !== 'desc') return res.status(400).json({ message: 'Invalid sort order' });
     const skip = (page - 1) * limit;
 
     if (!databaseId) {
@@ -59,7 +61,7 @@ exports.getTables = async (req, res) => {
     // Verify database belongs to user
     const database = await prisma.database.findFirst({
       where: {
-        id: parseInt(databaseId),
+        id: databaseId,
         userId
       }
     });
@@ -69,19 +71,14 @@ exports.getTables = async (req, res) => {
     }
 
     const where = {
-      databaseId: parseInt(databaseId),
+      databaseId: databaseId,
       name: {
         contains: search,
-        mode: 'insensitive'
+        mode: 'insensitive' as const
       }
     };
     
-    let orderBy = {};
-    if (sortBy === 'name') {
-      orderBy = { name: order };
-    } else {
-      orderBy = { createdAt: order };
-    }
+    const orderBy: { name?: 'asc' | 'desc'; createdAt?: 'asc' | 'desc' } = sortBy === 'name' ? { name: order } : { createdAt: order };
 
     const [tables, total] = await Promise.all([
       prisma.table.findMany({
@@ -108,10 +105,10 @@ exports.getTables = async (req, res) => {
   }
 };
 
-exports.getTableById = async (req, res) => {
+export const getTableById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const userId = req.user.userId;
+    const userId = req.user!.userId;
 
     const table = await prisma.table.findUnique({
       where: { id: parseInt(id) },
@@ -129,13 +126,13 @@ exports.getTableById = async (req, res) => {
   }
 };
 
-exports.deleteTable = async (req, res) => {
+export const deleteTable = async (req: Request, res: Response) => {
   const id = parseId(req.params.id);
   if (id === null) return res.status(400).json({ message: 'Invalid table ID' });
 
   try {
     const { count } = await prisma.table.deleteMany({
-      where: { id, database: { userId: req.user.userId } },
+      where: { id, database: { userId: req.user!.userId } },
     });
     if (count === 0) {
       return res.status(404).json({ message: 'Table not found' });
