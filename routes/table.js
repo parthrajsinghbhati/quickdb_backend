@@ -9,9 +9,9 @@ router.use(requireSession);
 
 router.post('/',
   [
-    body('name').notEmpty().trim().withMessage('Table name is required'),
+    body('name').isString().bail().trim().notEmpty().withMessage('Table name is required'),
     body('databaseId').isInt().withMessage('Valid database ID is required'),
-    body('columns').isObject().withMessage('Columns definition is required')
+    body('columns').custom((value) => Array.isArray(value) || (value !== null && typeof value === 'object')).withMessage('Columns definition is required')
   ],
   tableController.createTable
 );

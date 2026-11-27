@@ -1,38 +1,23 @@
 const prisma = require('../config/database.js');
 
-exports.createRecord = async (req, res) => {
-  try {
-    const { tableId } = req.params;
-    const data = req.body;
-    const userId = req.user.userId;
+const RecordService = require('../services/RecordService.js');
+const recordService = new RecordService(prisma);
 
-    // Verify table belongs to user's database
-    const table = await prisma.table.findFirst({
-      where: {
-        id: parseInt(tableId),
-        database: {
-          userId
-        }
-      }
-    });
-
-    if (!table) {
-      return res.status(404).json({ message: 'Table not found or access denied' });
+function saveRecord(status, updating) {
+  return async (req, res) => {
+    try {
+      const record = await recordService.save(req.user.userId, req.params.tableId, req.body, updating ? req.params.id : undefined);
+      if (!record) return res.status(404).json({ message: 'Table or record not found' });
+      return res.status(status).json(record);
+    } catch (error) {
+      if (error.status) return res.status(error.status).json({ message: error.message });
+      console.error('Save record error:', error.code ?? error.name);
+      return res.status(500).json({ message: 'Internal server error' });
     }
+  };
+}
 
-    const record = await prisma.record.create({
-      data: {
-        tableId: parseInt(tableId),
-        data
-      }
-    });
-
-    res.status(201).json(record);
-  } catch (error) {
-    console.error('Create record error:', error);
-    res.status(500).json({ message: 'Internal server error' });
-  }
-};
+exports.createRecord = saveRecord(201, false);
 
 exports.getRecords = async (req, res) => {
   try {
@@ -118,50 +103,7 @@ exports.getRecordById = async (req, res) => {
   }
 };
 
-exports.updateRecord = async (req, res) => {
-  try {
-    const { tableId, id } = req.params;
-    const data = req.body;
-    const userId = req.user.userId;
-
-    // Verify table belongs to user's database
-    const table = await prisma.table.findFirst({
-      where: {
-        id: parseInt(tableId),
-        database: {
-          userId
-        }
-      }
-    });
-
-    if (!table) {
-      return res.status(404).json({ message: 'Table not found or access denied' });
-    }
-
-    const record = await prisma.record.findFirst({
-      where: {
-        id: parseInt(id),
-        tableId: parseInt(tableId)
-      }
-    });
-
-    if (!record) {
-      return res.status(404).json({ message: 'Record not found' });
-    }
-
-    const updatedRecord = await prisma.record.update({
-      where: { id: parseInt(id) },
-      data: {
-        data
-      }
-    });
-
-    res.json(updatedRecord);
-  } catch (error) {
-    console.error('Update record error:', error);
-    res.status(500).json({ message: 'Internal server error' });
-  }
-};
+exports.updateRecord = saveRecord(200, true);
 
 exports.deleteRecord = async (req, res) => {
   try {

@@ -1,15 +1,22 @@
+const { validationResult } = require('express-validator');
+const { TableSchema, ValidationError } = require('../services/TableSchema.js');
 const prisma = require('../config/database.js');
 const { parseId } = require('../utils/ids.js');
 
 exports.createTable = async (req, res) => {
   try {
-    const { name, databaseId, columns } = req.body;
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ message: 'Invalid table definition' });
+    const { name, columns } = req.body;
+    const databaseId = parseId(req.body.databaseId);
+    if (databaseId === null) return res.status(400).json({ message: 'Invalid database ID' });
+    new TableSchema(columns);
     const userId = req.user.userId;
 
     // Verify database belongs to user
     const database = await prisma.database.findFirst({
       where: {
-        id: parseInt(databaseId),
+        id: databaseId,
         userId
       }
     });
@@ -21,13 +28,14 @@ exports.createTable = async (req, res) => {
     const table = await prisma.table.create({
       data: {
         name,
-        databaseId: parseInt(databaseId),
+        databaseId,
         columns
       }
     });
 
     res.status(201).json(table);
   } catch (error) {
+    if (error instanceof ValidationError) return res.status(400).json({ message: error.message });
     console.error('Create table error:', error);
     res.status(500).json({ message: 'Internal server error' });
   }
