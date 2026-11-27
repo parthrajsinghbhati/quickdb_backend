@@ -1,26 +1,40 @@
-class ValidationError extends Error {
-  constructor(message) {
+import type { Prisma } from '@prisma/client';
+
+export class ValidationError extends Error {
+  readonly status = 400;
+
+  constructor(message: string) {
     super(message);
-    this.status = 400;
   }
 }
 
 const types = new Set(['String', 'Integer', 'Boolean', 'DateTime', 'Json']);
 const constraints = new Set(['Primary Key', 'Auto Increment', 'Default Now', 'Not Null', 'Unique']);
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-class TableSchema {
-  constructor(columns) {
+function isJson(value: unknown): value is Prisma.InputJsonValue | null {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every(isJson);
+  return isObject(value) && Object.values(value).every(isJson);
+}
+
+type Column = { type: string; constraints: string[] };
+type RecordDefaults = { id: number; createdAt: Date; existing?: unknown };
+
+export class TableSchema {
+  private readonly columns = new Map<string, Column>();
+
+  constructor(columns: unknown) {
     const entries = Array.isArray(columns)
       ? columns.map((definition) => [definition?.name, definition])
       : isObject(columns) ? Object.entries(columns) : null;
     if (!entries) throw new ValidationError('Columns must be an object or an array of column definitions');
-    this.columns = new Map();
     for (const [name, definition] of entries) {
       if (typeof name !== 'string' || !name.trim() || name.length > 100 || this.columns.has(name) || ['__proto__', 'constructor', 'prototype'].includes(name)) {
         throw new ValidationError('Column names must be distinct and between 1 and 100 characters');
       }
-      if (!isObject(definition) || !types.has(definition.type)) {
+      if (!isObject(definition) || typeof definition.type !== 'string' || !types.has(definition.type)) {
         throw new ValidationError(`Unsupported type for column ${name}`);
       }
       const rules = definition.constraints ?? [];
@@ -37,12 +51,12 @@ class TableSchema {
     }
   }
 
-  validate(input, { id, createdAt, existing = null }) {
+  validate(input: unknown, { id, createdAt, existing }: RecordDefaults): Prisma.InputJsonObject {
     if (!isObject(input)) throw new ValidationError('A record must be a JSON object');
     for (const name of Object.keys(input)) {
       if (!this.columns.has(name)) throw new ValidationError(`Unknown column ${name}`);
     }
-    const output = {};
+    const output: Record<string, Prisma.InputJsonValue | null> = {};
     for (const [name, definition] of this.columns) {
       const rules = definition.constraints;
       let value = Object.hasOwn(input, name) ? input[name] : undefined;
@@ -51,7 +65,7 @@ class TableSchema {
         value = id;
       }
       if (value === undefined && rules.includes('Default Now')) {
-        value = existing && typeof existing[name] === 'string' && this.matches('DateTime', existing[name])
+        value = isObject(existing) && typeof existing[name] === 'string' && this.matches('DateTime', existing[name])
           ? existing[name]
           : createdAt.toISOString();
       }
@@ -67,13 +81,13 @@ class TableSchema {
     return output;
   }
 
-  matches(type, value) {
+  private matches(type: string, value: unknown) {
     switch (type) {
       case 'String': return typeof value === 'string';
       case 'Integer': return Number.isSafeInteger(value);
       case 'Boolean': return typeof value === 'boolean';
       case 'DateTime': return typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value) && Number.isFinite(Date.parse(value));
-      case 'Json': return true;
+      case 'Json': return isJson(value);
       default: return false;
     }
   }
@@ -82,5 +96,3 @@ class TableSchema {
     return [...this.columns].filter(([, column]) => column.constraints.some(rule => rule === 'Unique' || rule === 'Primary Key')).map(([name]) => name);
   }
 }
-
-module.exports = { TableSchema, ValidationError };

@@ -1,3 +1,5 @@
+require('tsx/cjs');
+
 const dotenv = require("dotenv");
 dotenv.config();
 

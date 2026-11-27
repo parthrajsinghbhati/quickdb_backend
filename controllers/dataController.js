@@ -1,7 +1,8 @@
 const prisma = require('../config/database.js');
 
-const RecordService = require('../services/RecordService.js');
-const recordService = new RecordService(prisma);
+const { RecordService } = require('../services/RecordService.ts');
+const { PrismaRecordRepository } = require('../services/PrismaRecordRepository.ts');
+const recordService = new RecordService(new PrismaRecordRepository(prisma));
 
 function saveRecord(status, updating) {
   return async (req, res) => {

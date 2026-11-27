@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { TableSchema } = require('../services/TableSchema.js');
+const { TableSchema } = require('../services/TableSchema.ts');
 
 const schema = new TableSchema({
   id: { type: 'Integer', constraints: ['Primary Key', 'Auto Increment'] },

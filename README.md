@@ -67,6 +67,7 @@ The backend API for QuickDB, providing authentication, database management, and 
 - `npm run dev`: Start the server in development mode.
 - `npm start`: Start the server in production mode.
 - `npm test`: Run the backend regression tests.
+- `npm run typecheck`: Check the TypeScript record-writing modules.
 - `npm run prisma:generate`: Generate the Prisma client.
 - `npm run prisma:studio`: Open Prisma Studio to view data.
 

@@ -1,5 +1,5 @@
 const { validationResult } = require('express-validator');
-const { TableSchema, ValidationError } = require('../services/TableSchema.js');
+const { TableSchema, ValidationError } = require('../services/TableSchema.ts');
 const prisma = require('../config/database.js');
 const { parseId } = require('../utils/ids.js');
 
