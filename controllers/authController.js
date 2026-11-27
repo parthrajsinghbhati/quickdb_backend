@@ -1,87 +1,63 @@
 const bcrypt = require('bcryptjs');
+const { randomUUID } = require('node:crypto');
 const { validationResult } = require('express-validator');
 const prisma = require('../config/database.js');
-const { generateToken } = require('../utils/jwt.js');
+const sessions = require('../services/sessions.js');
+
+const dummyHash = bcrypt.hashSync(randomUUID(), 10);
+const publicUser = ({ id, name, email }) => ({ id, name, email });
+
+function invalidCredentials(res) {
+  return res.status(401).json({ message: 'Invalid email or password' });
+}
 
 exports.register = async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array().map(({ msg }) => ({ msg })) });
+  }
+
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
-    }
-
     const { name, email, password } = req.body;
-
-    const existingUser = await prisma.user.findUnique({
-      where: { email }
-    });
-
-    if (existingUser) {
-      return res.status(400).json({ message: 'User already exists' });
-    }
-
     const hashedPassword = await bcrypt.hash(password, 10);
-
-    const user = await prisma.user.create({
-      data: {
-        name,
-        email,
-        password: hashedPassword
-      }
+    const result = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({ data: { name, email, password: hashedPassword } });
+      return { token: await sessions.create(user.id, tx), user: publicUser(user) };
     });
-
-    const token = generateToken(user.id);
-
-    res.status(201).json({
-      message: 'User registered successfully',
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email
-      }
-    });
+    return res.status(201).json({ message: 'User registered successfully', ...result });
   } catch (error) {
-    console.error('Registration error:', error);
-    res.status(500).json({ message: 'Internal server error' });
+    if (error.code === 'P2002') return res.status(400).json({ message: 'User already exists' });
+    console.error('Registration error:', error.code ?? error.name);
+    return res.status(500).json({ message: 'Internal server error' });
   }
 };
 
 exports.login = async (req, res) => {
+  if (!validationResult(req).isEmpty()) return invalidCredentials(res);
+
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
-    }
-
     const { email, password } = req.body;
+    const user = await prisma.user.findUnique({ where: { email } });
+    const matches = await bcrypt.compare(password, user?.password ?? dummyHash);
+    if (!user || !matches) return invalidCredentials(res);
 
-    const user = await prisma.user.findUnique({
-      where: { email }
-    });
-
-    if (!user) {
-      return res.status(404).json({ message: 'User not found. Please sign up first.' });
-    }
-
-    const isPasswordValid = await bcrypt.compare(password, user.password);
-    if (!isPasswordValid) {
-      return res.status(401).json({ message: 'Invalid credentials. Please check your password.' });
-    }
-
-    const token = generateToken(user.id);
-
-    res.json({
+    return res.json({
       message: 'Login successful',
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email
-      }
+      token: await sessions.create(user.id),
+      user: publicUser(user),
     });
   } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({ message: 'Internal server error' });
+    console.error('Login error:', error.code ?? error.name);
+    return res.status(500).json({ message: 'Internal server error' });
+  }
+};
+
+exports.logout = async (req, res) => {
+  try {
+    await sessions.revoke(req.user.sessionId, req.user.userId);
+    return res.json({ message: 'Logged out' });
+  } catch (error) {
+    console.error('Logout error:', error.code ?? error.name);
+    return res.status(503).json({ message: 'Could not revoke the session' });
   }
 };

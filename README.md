@@ -75,6 +75,9 @@ The backend API for QuickDB, providing authentication, database management, and 
 ### Auth
 - `POST /api/auth/register`: Register a new user.
 - `POST /api/auth/login`: Login and receive a token.
+- `POST /api/auth/logout`: Revoke the current bearer session.
+
+Browser sessions expire after seven days. Login and registration are rate limited by client IP. Login also has a separate limit by email. The server returns `429` with `Retry-After` when a limit is reached.
 
 ### Databases
 - `GET /api/databases`: List user databases (supports pagination, search, sorting).

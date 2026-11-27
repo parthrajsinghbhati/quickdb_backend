@@ -4,6 +4,7 @@ const { test } = require('node:test');
 process.env.DATABASE_URL = 'postgresql://test:test@127.0.0.1:1/test';
 
 const { requireSession, authenticateRecordRequest } = require('../middleware/authMiddleware.js');
+const sessions = require('../services/sessions.js');
 const apiKeys = require('../services/apiKeys.js');
 const { generateToken } = require('../utils/jwt.js');
 
@@ -41,9 +42,16 @@ test('record routes support keys and bearer sessions', async (t) => {
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
   });
-  const fromSession = request({ Authorization: `Bearer ${generateToken(12)}` });
+  const sessionId = '1fba91c1-d5de-4b14-b674-c804dcde0422';
+  const session = t.mock.method(sessions, 'find', async () => ({ id: sessionId }));
+  const fromSession = request({ Authorization: `Bearer ${generateToken(12, sessionId)}` });
   await authenticateRecordRequest(fromSession, response(), () => {});
-  assert.deepEqual(fromSession.user, { userId: 12 });
+  assert.deepEqual(fromSession.user, { userId: 12, sessionId });
+  assert.deepEqual(session.mock.calls[0].arguments, [sessionId, 12]);
+  session.mock.mockImplementation(async () => null);
+  const revoked = response();
+  await requireSession(fromSession, revoked, () => assert.fail('Expected revocation to prevent access'));
+  assert.equal(revoked.statusCode, 401);
   assert.equal(lookup.mock.callCount(), 1);
 });
 

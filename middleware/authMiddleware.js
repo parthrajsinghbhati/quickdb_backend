@@ -1,16 +1,18 @@
+const sessions = require('../services/sessions.js');
 const apiKeys = require('../services/apiKeys.js');
 const { verifyToken } = require('../utils/jwt.js');
 const { parseId } = require('../utils/ids.js');
 
-function requireSession(req, res, next) {
+async function requireSession(req, res, next) {
   const token = req.header('Authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1];
   if (!token) {
     return res.status(401).json({ message: 'Bearer session required' });
   }
 
   let userId;
+  let jti;
   try {
-    userId = verifyToken(token).userId;
+    ({ userId, jti } = verifyToken(token));
   } catch {
     return res.status(401).json({ message: 'Token is not valid' });
   }
@@ -18,7 +20,16 @@ function requireSession(req, res, next) {
     return res.status(401).json({ message: 'Token is not valid' });
   }
 
-  req.user = { userId };
+  if (typeof jti !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(jti)) {
+    return res.status(401).json({ message: 'Token is not valid' });
+  }
+  try {
+    if (!(await sessions.find(jti, userId))) return res.status(401).json({ message: 'Session expired or revoked' });
+  } catch (error) {
+    console.error('Session lookup failed:', error.code ?? error.name);
+    return res.status(503).json({ message: 'Authentication is temporarily unavailable' });
+  }
+  req.user = { userId, sessionId: jti };
   return next();
 }
 
