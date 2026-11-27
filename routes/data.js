@@ -1,10 +1,10 @@
 const express = require('express');
 const dataController = require('../controllers/dataController');
-const authMiddleware = require('../middleware/authMiddleware');
+const { authenticateRecordRequest } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-router.use(authMiddleware);
+router.use(authenticateRecordRequest);
 
 // CRUD operations for records in a table
 router.post('/:tableId/records', dataController.createRecord);

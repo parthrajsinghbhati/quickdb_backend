@@ -52,9 +52,9 @@ The backend API for QuickDB, providing authentication, database management, and 
    npm run prisma:generate
    ```
 
-5. Push schema to database:
+5. Apply the checked-in migrations:
    ```bash
-   npx prisma db push
+   npx prisma migrate deploy
    ```
 
 6. Start the server:
@@ -66,6 +66,7 @@ The backend API for QuickDB, providing authentication, database management, and 
 
 - `npm run dev`: Start the server in development mode.
 - `npm start`: Start the server in production mode.
+- `npm test`: Run the backend regression tests.
 - `npm run prisma:generate`: Generate the Prisma client.
 - `npm run prisma:studio`: Open Prisma Studio to view data.
 
@@ -87,5 +88,15 @@ The backend API for QuickDB, providing authentication, database management, and 
 - `DELETE /api/tables/:id`: Delete a table.
 
 ### Data
-- `GET /api/data/:tableId`: Get records from a table.
-- `POST /api/data/:tableId`: Add a record to a table.
+- `GET /api/data/:tableId/records`: List records in a table.
+- `POST /api/data/:tableId/records`: Add a record to a table.
+- `GET`, `PUT`, `DELETE /api/data/:tableId/records/:id`: Read, replace, or delete a record.
+
+Record endpoints accept a dashboard bearer token or the `x-api-key` header. Use API keys from server-side code. Management endpoints require a dashboard bearer token.
+
+### API keys
+- `POST /api/keys`: Create a key. The `key` field contains the secret and is returned on creation only.
+- `GET /api/keys`: List key metadata, including `keyPrefix`.
+- `DELETE /api/keys/:id`: Revoke a key.
+
+The API-key migration converts existing plaintext keys to digests while keeping their record API access. If the database was initialized with `prisma db push`, verify and baseline its migration history first. Run the migration with the previous backend version stopped, then start the new backend with its regenerated Prisma client. Rotate keys that were previously exposed in the dashboard or docs.

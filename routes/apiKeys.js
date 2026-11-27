@@ -1,10 +1,13 @@
 const express = require('express');
 const apiKeyController = require('../controllers/apiKeyController');
-const authMiddleware = require('../middleware/authMiddleware');
+const { requireSession } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-router.use(authMiddleware);
+router.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+}, requireSession);
 
 router.post('/', apiKeyController.generateApiKey);
 router.get('/', apiKeyController.getApiKeys);

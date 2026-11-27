@@ -1,75 +1,41 @@
-const prisma = require('../config/database.js');
-const crypto = require('crypto');
-
-// Generate a random API key
-const generateKey = () => {
-  return 'sk_' + crypto.randomBytes(24).toString('hex');
-};
-
-// Hash the key for storage (optional, but recommended for security)
-// For simplicity in this demo, we'll store it as is, but in production use hashing
-// const hashKey = (key) => crypto.createHash('sha256').update(key).digest('hex');
+const apiKeys = require('../services/apiKeys.js');
 
 exports.generateApiKey = async (req, res) => {
+  const name = req.body?.name;
+  if (name !== undefined && (typeof name !== 'string' || name.trim().length > 100)) {
+    return res.status(400).json({ message: 'API key names must be at most 100 characters' });
+  }
+
   try {
-    const { name } = req.body;
-    const userId = req.user.userId;
-    const key = generateKey();
-
-    const apiKey = await prisma.apiKey.create({
-      data: {
-        key,
-        name: name || 'Untitled Key',
-        userId
-      }
-    });
-
-    res.status(201).json(apiKey);
+    const apiKey = await apiKeys.create(req.user.userId, name?.trim() || 'Untitled Key');
+    return res.status(201).json(apiKey);
   } catch (error) {
-    console.error('Generate API key error:', error);
-    res.status(500).json({ message: 'Internal server error' });
+    console.error('Generate API key error:', error.code ?? error.name);
+    return res.status(500).json({ message: 'Internal server error' });
   }
 };
 
 exports.getApiKeys = async (req, res) => {
   try {
-    const userId = req.user.userId;
-
-    const apiKeys = await prisma.apiKey.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' }
-    });
-
-    res.json(apiKeys);
+    return res.json(await apiKeys.list(req.user.userId));
   } catch (error) {
-    console.error('Get API keys error:', error);
-    res.status(500).json({ message: 'Internal server error' });
+    console.error('Get API keys error:', error.code ?? error.name);
+    return res.status(500).json({ message: 'Internal server error' });
   }
 };
 
 exports.revokeApiKey = async (req, res) => {
+  const { id } = req.params;
+  if (!/^[1-9]\d{0,9}$/.test(id) || Number(id) > 2147483647) {
+    return res.status(400).json({ message: 'Invalid API key ID' });
+  }
+
   try {
-    const { id } = req.params;
-    const userId = req.user.userId;
-
-    const apiKey = await prisma.apiKey.findFirst({
-      where: {
-        id: parseInt(id),
-        userId
-      }
-    });
-
-    if (!apiKey) {
-      return res.status(404).json({ message: 'API key not found' });
-    }
-
-    await prisma.apiKey.delete({
-      where: { id: parseInt(id) }
-    });
-
-    res.json({ message: 'API key revoked successfully' });
+    const revoked = await apiKeys.revoke(req.user.userId, Number(id));
+    if (!revoked) return res.status(404).json({ message: 'API key not found' });
+    return res.json({ message: 'API key revoked successfully' });
   } catch (error) {
-    console.error('Revoke API key error:', error);
-    res.status(500).json({ message: 'Internal server error' });
+    console.error('Revoke API key error:', error.code ?? error.name);
+    return res.status(500).json({ message: 'Internal server error' });
   }
 };

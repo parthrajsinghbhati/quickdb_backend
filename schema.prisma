@@ -51,7 +51,8 @@ model Record {
 
 model ApiKey {
   id         Int       @id @default(autoincrement())
-  key        String    @unique
+  keyDigest  String    @unique
+  keyPrefix  String
   name       String
   userId     Int
   user       User      @relation(fields: [userId], references: [id])

@@ -1,11 +1,11 @@
 const express = require('express');
 const { body } = require('express-validator');
 const databaseController = require('../controllers/databaseController');
-const authMiddleware = require('../middleware/authMiddleware');
+const { requireSession } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-router.use(authMiddleware);
+router.use(requireSession);
 
 router.post('/',
   [
