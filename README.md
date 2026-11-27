@@ -66,10 +66,23 @@ The backend API for QuickDB, providing authentication, database management, and 
 
 - `npm run dev`: Start the server in development mode.
 - `npm start`: Start the server in production mode.
-- `npm test`: Run the backend regression tests.
+- `npm test`: Run the unit tests without a database.
+- `npm run test:integration`: Test the API over HTTP using a disposable PostgreSQL database.
 - `npm run typecheck`: Check the backend TypeScript source.
 - `npm run prisma:generate`: Generate the Prisma client.
 - `npm run prisma:studio`: Open Prisma Studio to view data.
+
+## Testing and CI
+
+GitHub Actions runs the type check, unit tests, and API integration tests on pull requests and pushes to `main`. The integration tests check record permissions and dashboard totals using a fresh PostgreSQL database created for the run. Open the **Actions** tab on GitHub to see each step and its logs.
+
+To run the API tests locally, create an empty local PostgreSQL database named `quickdb_test` and set `TEST_DATABASE_URL` to its connection URL. Then run:
+
+```bash
+npm run prisma:generate
+DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate deploy
+npm run test:integration
+```
 
 ## API Endpoints
 

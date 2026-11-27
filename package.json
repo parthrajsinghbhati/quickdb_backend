@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node --require tsx/cjs --test",
+    "test": "node --require tsx/cjs --test test/*.test.js",
+    "test:integration": "node --test integration/*.test.cjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
