@@ -7,8 +7,8 @@ const { requireSession, authenticateRecordRequest } = require('../middleware/aut
 const apiKeys = require('../services/apiKeys.js');
 const { generateToken } = require('../utils/jwt.js');
 
-function request(headers) {
-  return { header(name) { return headers[name]; } };
+function request(headers, method = 'GET', tableId = '20') {
+  return { header(name) { return headers[name]; }, method, params: { tableId } };
 }
 
 function response() {
@@ -19,7 +19,7 @@ function response() {
 }
 
 test('a record API key does not grant access to a session-only handler', (t) => {
-  const lookup = t.mock.method(apiKeys, 'authenticate', async () => ({ userId: 10 }));
+  const lookup = t.mock.method(apiKeys, 'authenticate', async () => ({ userId: 10, allowed: true }));
   const res = response();
   requireSession(request({ 'x-api-key': 'example' }), res, () => assert.fail('Expected a session'));
 
@@ -28,11 +28,12 @@ test('a record API key does not grant access to a session-only handler', (t) => 
 });
 
 test('record routes support keys and bearer sessions', async (t) => {
-  const lookup = t.mock.method(apiKeys, 'authenticate', async () => ({ userId: 10 }));
+  const lookup = t.mock.method(apiKeys, 'authenticate', async () => ({ userId: 10, allowed: true }));
   const fromKey = request({ 'x-api-key': 'example' });
   await authenticateRecordRequest(fromKey, response(), () => {});
   assert.deepEqual(fromKey.user, { userId: 10 });
   assert.equal(lookup.mock.callCount(), 1);
+  assert.deepEqual(lookup.mock.calls[0].arguments, ['example', { tableId: 20, needsWrite: false }]);
 
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'isolated-test-secret';
@@ -44,4 +45,15 @@ test('record routes support keys and bearer sessions', async (t) => {
   await authenticateRecordRequest(fromSession, response(), () => {});
   assert.deepEqual(fromSession.user, { userId: 12 });
   assert.equal(lookup.mock.callCount(), 1);
+});
+
+test('record middleware rejects requests outside a key grant', async (t) => {
+  const lookup = t.mock.method(apiKeys, 'authenticate', async () => ({ userId: 10, allowed: false }));
+  const req = request({ 'x-api-key': 'example' }, 'DELETE');
+  const res = response();
+  await authenticateRecordRequest(req, res, () => assert.fail('Expected a scope failure'));
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(req.user, undefined);
+  assert.deepEqual(lookup.mock.calls[0].arguments, ['example', { tableId: 20, needsWrite: true }]);
 });

@@ -1,32 +1,81 @@
 const { createHash, randomBytes } = require('node:crypto');
 
-const metadata = { id: true, name: true, keyPrefix: true, lastUsedAt: true, createdAt: true };
 const keyFormat = /^sk_[a-f0-9]{48}$/;
+const tablePageSize = 30;
+const tableFields = { id: true, name: true, database: { select: { name: true } } };
+
+function keyMetadata(userId) {
+  return {
+    id: true,
+    name: true,
+    keyPrefix: true,
+    lastUsedAt: true,
+    createdAt: true,
+    grants: {
+      where: { table: { database: { userId } } },
+      orderBy: { tableId: 'asc' },
+      select: { tableId: true, canWrite: true, table: { select: tableFields } },
+    },
+  };
+}
 
 function digest(key) {
   return createHash('sha256').update(key).digest('hex');
 }
 
 class ApiKeyService {
-  constructor(keys) {
+  constructor(keys, tables) {
     this.keys = keys;
+    this.tables = tables;
   }
 
-  async create(userId, name) {
+  async create(userId, { name, tableId, canWrite }) {
     const key = `sk_${randomBytes(24).toString('hex')}`;
-    const apiKey = await this.keys.create({
-      data: { userId, name, keyDigest: digest(key), keyPrefix: key.slice(0, 11) },
-      select: metadata,
-    });
-    return { ...apiKey, key };
+
+    try {
+      const apiKey = await this.keys.create({
+        data: {
+          user: { connect: { id: userId } },
+          name,
+          keyDigest: digest(key),
+          keyPrefix: key.slice(0, 11),
+          grants: {
+            create: {
+              canWrite,
+              table: { connect: { id: tableId, database: { userId } } },
+            },
+          },
+        },
+        select: keyMetadata(userId),
+      });
+      return { ...apiKey, key };
+    } catch (error) {
+      if (error.code === 'P2025') return null;
+      throw error;
+    }
   }
 
   list(userId) {
     return this.keys.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
-      select: metadata,
+      select: keyMetadata(userId),
     });
+  }
+
+  async listTables(userId, after = null) {
+    const where = { database: { userId } };
+    if (after !== null) where.id = { gt: after };
+
+    const rows = await this.tables.findMany({
+      where,
+      orderBy: { id: 'asc' },
+      take: tablePageSize + 1,
+      select: tableFields,
+    });
+    const tables = rows.slice(0, tablePageSize);
+    const nextAfter = rows.length > tablePageSize ? tables.at(-1).id : null;
+    return { tables, nextAfter };
   }
 
   async revoke(userId, id) {
@@ -34,22 +83,28 @@ class ApiKeyService {
     return count === 1;
   }
 
-  async authenticate(key) {
+  async authenticate(key, { tableId, needsWrite }) {
     if (typeof key !== 'string' || !keyFormat.test(key)) return null;
 
     const apiKey = await this.keys.findUnique({
       where: { keyDigest: digest(key) },
-      select: { id: true, userId: true },
+      select: {
+        id: true,
+        userId: true,
+        grants: { where: { tableId }, select: { canWrite: true } },
+      },
     });
+    if (!apiKey) return null;
 
-    if (apiKey) {
-      const { count } = await this.keys.updateMany({
-        where: { id: apiKey.id },
-        data: { lastUsedAt: new Date() },
-      });
-      if (count === 0) return null;
-    }
-    return apiKey;
+    const [grant] = apiKey.grants;
+    const allowed = Boolean(grant && (!needsWrite || grant.canWrite));
+    if (!allowed) return { userId: apiKey.userId, allowed };
+
+    const { count } = await this.keys.updateMany({
+      where: { id: apiKey.id },
+      data: { lastUsedAt: new Date() },
+    });
+    return count === 1 ? { userId: apiKey.userId, allowed } : null;
   }
 }
 

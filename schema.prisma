@@ -30,14 +30,15 @@ model Database {
 }
 
 model Table {
-  id         Int      @id @default(autoincrement())
-  name       String
-  databaseId Int
-  database   Database @relation(fields: [databaseId], references: [id], onDelete: Cascade)
-  columns    Json
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  records    Record[]
+  id           Int           @id @default(autoincrement())
+  name         String
+  databaseId   Int
+  database     Database      @relation(fields: [databaseId], references: [id], onDelete: Cascade)
+  columns      Json
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  records      Record[]
+  apiKeyGrants ApiKeyGrant[]
 }
 
 model Record {
@@ -50,12 +51,24 @@ model Record {
 }
 
 model ApiKey {
-  id         Int       @id @default(autoincrement())
-  keyDigest  String    @unique
+  id         Int           @id @default(autoincrement())
+  keyDigest  String        @unique
   keyPrefix  String
   name       String
   userId     Int
-  user       User      @relation(fields: [userId], references: [id])
+  user       User          @relation(fields: [userId], references: [id])
   lastUsedAt DateTime?
-  createdAt  DateTime  @default(now())
+  createdAt  DateTime      @default(now())
+  grants     ApiKeyGrant[]
+}
+
+model ApiKeyGrant {
+  apiKeyId Int
+  tableId  Int
+  canWrite Boolean @default(false)
+  apiKey   ApiKey  @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+  table    Table   @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@id([apiKeyId, tableId])
+  @@index([tableId])
 }

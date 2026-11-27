@@ -92,11 +92,12 @@ The backend API for QuickDB, providing authentication, database management, and 
 - `POST /api/data/:tableId/records`: Add a record to a table.
 - `GET`, `PUT`, `DELETE /api/data/:tableId/records/:id`: Read, replace, or delete a record.
 
-Record endpoints accept a dashboard bearer token or the `x-api-key` header. Use API keys from server-side code. Management endpoints require a dashboard bearer token.
+Record endpoints accept a dashboard bearer token or the `x-api-key` header. API keys only work on granted tables. Read-only keys can retrieve records. A read-write key is required to create, replace, or delete records. An invalid or revoked key returns `401`. A valid key without the required permission returns `403`. Use API keys from server-side code. Management endpoints require a dashboard bearer token.
 
 ### API keys
-- `POST /api/keys`: Create a key. The `key` field contains the secret and is returned on creation only.
-- `GET /api/keys`: List key metadata, including `keyPrefix`.
+- `POST /api/keys`: Create a key with `name`, `tableId`, and `access` (`read` or `read-write`, default `read`). The `key` field contains the secret and is returned on creation only.
+- `GET /api/keys`: List key metadata, including `keyPrefix` and each table grant.
+- `GET /api/keys/tables?after=<id>`: List tables eligible for a grant. Use the returned `nextAfter` to request another page.
 - `DELETE /api/keys/:id`: Revoke a key.
 
-The API-key migration converts existing plaintext keys to digests while keeping their record API access. If the database was initialized with `prisma db push`, verify and baseline its migration history first. Run the migration with the previous backend version stopped, then start the new backend with its regenerated Prisma client. Rotate keys that were previously exposed in the dashboard or docs.
+The API-key migrations convert existing plaintext keys to digests and grant each existing key read-write access to the owner's current tables. Tables created later require a new key. If the database was initialized with `prisma db push`, verify and baseline its migration history first. Stop the previous backend, run the migrations, then start the new backend with its regenerated Prisma client. Release the API keys page alongside the backend and rotate keys that were previously exposed in the dashboard or docs.

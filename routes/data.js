@@ -4,7 +4,7 @@ const { authenticateRecordRequest } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-router.use(authenticateRecordRequest);
+router.use('/:tableId/records', authenticateRecordRequest);
 
 // CRUD operations for records in a table
 router.post('/:tableId/records', dataController.createRecord);

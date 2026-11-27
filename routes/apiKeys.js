@@ -11,6 +11,7 @@ router.use((req, res, next) => {
 
 router.post('/', apiKeyController.generateApiKey);
 router.get('/', apiKeyController.getApiKeys);
+router.get('/tables', apiKeyController.getGrantTables);
 router.delete('/:id', apiKeyController.revokeApiKey);
 
 module.exports = router;
