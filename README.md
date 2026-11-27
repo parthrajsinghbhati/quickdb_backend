@@ -4,6 +4,8 @@ The backend API for QuickDB, providing authentication, database management, and 
 
 **Live URL:** [https://quickdb-backend.onrender.com](https://quickdb-backend.onrender.com)
 
+[System design diagrams](docs/architecture.md) — architecture, UML class, crow’s-foot ER, request sequence, and activity.
+
 ## Features
 
 - **Authentication**: JWT-based authentication for secure access.
