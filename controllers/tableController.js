@@ -1,4 +1,5 @@
 const prisma = require('../config/database.js');
+const { parseId } = require('../utils/ids.js');
 
 exports.createTable = async (req, res) => {
   try {
@@ -121,22 +122,16 @@ exports.getTableById = async (req, res) => {
 };
 
 exports.deleteTable = async (req, res) => {
+  const id = parseId(req.params.id);
+  if (id === null) return res.status(400).json({ message: 'Invalid table ID' });
+
   try {
-    const { id } = req.params;
-    const userId = req.user.userId;
-
-    const table = await prisma.table.findUnique({
-      where: { id: parseInt(id) },
-      include: { database: true }
+    const { count } = await prisma.table.deleteMany({
+      where: { id, database: { userId: req.user.userId } },
     });
-
-    if (!table || table.database.userId !== userId) {
+    if (count === 0) {
       return res.status(404).json({ message: 'Table not found' });
     }
-
-    await prisma.table.delete({
-      where: { id: parseInt(id) }
-    });
 
     res.json({ message: 'Table deleted successfully' });
   } catch (error) {

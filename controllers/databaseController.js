@@ -1,4 +1,5 @@
 const prisma = require('../config/database.js');
+const { parseId } = require('../utils/ids.js');
 const { validationResult } = require('express-validator');
 
 exports.createDatabase = async (req, res) => {
@@ -106,24 +107,16 @@ exports.getDatabaseById = async (req, res) => {
 };
 
 exports.deleteDatabase = async (req, res) => {
+  const id = parseId(req.params.id);
+  if (id === null) return res.status(400).json({ message: 'Invalid database ID' });
+
   try {
-    const { id } = req.params;
-    const userId = req.user.userId;
-
-    const database = await prisma.database.findFirst({
-      where: {
-        id: parseInt(id),
-        userId
-      }
+    const { count } = await prisma.database.deleteMany({
+      where: { id, userId: req.user.userId },
     });
-
-    if (!database) {
+    if (count === 0) {
       return res.status(404).json({ message: 'Database not found' });
     }
-
-    await prisma.database.delete({
-      where: { id: parseInt(id) }
-    });
 
     res.json({ message: 'Database deleted successfully' });
   } catch (error) {
