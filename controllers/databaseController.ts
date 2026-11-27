@@ -80,6 +80,21 @@ export const getDatabases = async (req: Request, res: Response) => {
   }
 };
 
+export const getDatabaseStats = async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.userId;
+    const [databases, tables] = await Promise.all([
+      prisma.database.count({ where: { userId } }),
+      prisma.table.count({ where: { database: { userId } } }),
+    ]);
+    res.set('Cache-Control', 'no-store');
+    return res.json({ databases, tables });
+  } catch (error) {
+    console.error('Get database stats error:', error);
+    return res.status(500).json({ message: 'Could not load dashboard totals' });
+  }
+};
+
 export const getDatabaseById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;

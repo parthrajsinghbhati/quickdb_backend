@@ -82,6 +82,7 @@ Browser sessions expire after seven days. Login and registration are rate limite
 
 ### Databases
 - `GET /api/databases`: List user databases (supports pagination, search, sorting).
+- `GET /api/databases/stats`: Count all databases and tables owned by the signed-in user.
 - `POST /api/databases`: Create a new database.
 - `GET /api/databases/:id`: Get database details.
 - `DELETE /api/databases/:id`: Delete a database.

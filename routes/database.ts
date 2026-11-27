@@ -15,6 +15,7 @@ router.post('/',
 );
 
 router.get('/', databaseController.getDatabases);
+router.get('/stats', databaseController.getDatabaseStats);
 router.get('/:id', databaseController.getDatabaseById);
 router.delete('/:id', databaseController.deleteDatabase);
 
